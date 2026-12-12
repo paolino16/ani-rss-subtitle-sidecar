@@ -1,0 +1,20 @@
+# Local state, pairing, generated installer and download scratch space
+/data/
+/ani-rss-subtitles.user.js
+/SubtitleFontHelper.toml
+.env
+.env.*
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+*.tmp
+*.bak
+*.torrent
+*.mkv
+*.mp4
+*.ass
+*.srt
+*.ttf
+*.otf
+*.ttc
