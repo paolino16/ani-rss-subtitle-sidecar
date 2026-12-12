@@ -8,6 +8,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -35,8 +36,9 @@ DOWNLOAD_LOOKUP_ERRORS = {
     "存在其他用途的同哈希任务，未接管",
     SUBTITLE_PROCESS_RETRY,
 }
-SCRIPT_TEMPLATE = ROOT / "ani-rss-subtitles.template.js"
 SCRIPT_NAME = "ani-rss-subtitles.user.js"
+PUBLIC_SCRIPT = ROOT / "userscript" / SCRIPT_NAME
+PAIRING_MARKER = "const initialPairing = '';"
 STORE_LOCK = threading.Lock()
 CONVERSION_LOCK = threading.Lock()
 POLL_LOCK = threading.Lock()
@@ -678,15 +680,18 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        # Serve only the portable userscript. The locally paired copy contains a secret.
+        # Legacy 0.2.1 clients need this one final hop to adopt GitHub's update URL.
+        if self.path == "/health":
+            self.reply(200, {"pid": os.getpid()})
+            return
         if urlsplit(self.path).path != "/" + SCRIPT_NAME:
             self.send_error(404)
             return
-        template = SCRIPT_TEMPLATE.read_text(encoding="utf-8")
-        if template.count("__LOCAL_TOKEN__") != 1:
+        template = PUBLIC_SCRIPT.read_text(encoding="utf-8")
+        if template.count(PAIRING_MARKER) != 1:
             self.send_error(503)
             return
-        data = template.replace("__LOCAL_TOKEN__", "").encode()
+        data = template.encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/javascript; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -758,9 +763,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(err)})
 
 
-def worker():
+def worker(stop):
     next_fetch = 0
-    while True:
+    while not stop.is_set():
         fetch = time.monotonic() >= next_fetch
         if fetch:
             next_fetch = time.monotonic() + 300
@@ -768,7 +773,7 @@ def worker():
             poll(fetch)
         except (OSError, RuntimeError, ValueError, KeyError):
             logging.exception("Background poll failed")
-        time.sleep(12)
+        stop.wait(12)
 
 
 def prepare():
@@ -776,14 +781,40 @@ def prepare():
     token = DATA / "token"
     if not token.exists():
         token.write_text(secrets.token_urlsafe(32))
-    template = SCRIPT_TEMPLATE.read_text(encoding="utf-8")
-    (ROOT / SCRIPT_NAME).write_text(
-        template.replace("__LOCAL_TOKEN__", token.read_text().strip()), encoding="utf-8")
+    template = PUBLIC_SCRIPT.read_text(encoding="utf-8")
+    if template.count(PAIRING_MARKER) != 1:
+        raise ValueError("配对脚本模板有误")
+    paired = "const initialPairing = " + json.dumps(token.read_text().strip()) + ";"
+    installer = ROOT / SCRIPT_NAME
+    pending = installer.with_suffix(".tmp")
+    pending.write_text(template.replace(PAIRING_MARKER, paired), encoding="utf-8")
+    pending.replace(installer)
+
+
+def serve(managed):
+    stop = threading.Event()
+    with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
+        # Drain active requests and the current poll before allowing Git to update files.
+        server.daemon_threads = False
+        thread = threading.Thread(target=worker, args=(stop,))
+        thread.start()
+        if managed:
+            def on_parent_exit():
+                sys.stdin.buffer.read(1)
+                stop.set()
+                server.shutdown()
+            threading.Thread(target=on_parent_exit, daemon=True).start()
+        try:
+            server.serve_forever()
+        finally:
+            stop.set()
+            thread.join()
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("prepare", "serve", "poll", "status"))
+    parser.add_argument("--managed-worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     DATA.mkdir(exist_ok=True)
     logging.basicConfig(filename=DATA / "worker.log", encoding="utf-8", level=logging.INFO,
@@ -795,10 +826,11 @@ def main():
     elif args.command == "status":
         for rule in state()["rules"].values():
             print(rule["source"]["label"], rule["language"], rule["status"], rule.get("detail", ""))
+    elif not args.managed_worker and (DATA / "auto-update").is_file():
+        from auto_update import supervise
+        supervise()
     else:
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-        threading.Thread(target=worker, daemon=True).start()
-        server.serve_forever()
+        serve(args.managed_worker)
 
 
 if __name__ == "__main__":

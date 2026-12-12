@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         ANI-RSS 备用字幕
 // @namespace    local.ani-rss.subtitle-sidecar
-// @version      0.2.1
+// @version      0.3.0
 // @description  在备用 RSS 列表管理字幕源和自动提取任务
 // @homepageURL  https://github.com/paolino16/ani-rss-subtitle-sidecar
-// @downloadURL  http://127.0.0.1:17790/ani-rss-subtitles.user.js
+// @updateURL    https://raw.githubusercontent.com/paolino16/ani-rss-subtitle-sidecar/main/userscript/ani-rss-subtitles.user.js
+// @downloadURL  https://raw.githubusercontent.com/paolino16/ani-rss-subtitle-sidecar/main/userscript/ani-rss-subtitles.user.js
 // @match        http://localhost:7789/*
 // @match        http://127.0.0.1:7789/*
 // @grant        GM_xmlhttpRequest
@@ -17,7 +18,7 @@
 (() => {
   'use strict';
   // Only the locally generated installer includes a pairing value.
-  const initialPairing = '__LOCAL_TOKEN__';
+  const initialPairing = '';
   const storedPairing = GM_getValue('sidecar-pairing', '');
   const pairing = initialPairing || storedPairing;
   if (initialPairing && initialPairing !== storedPairing) GM_setValue('sidecar-pairing', initialPairing);

@@ -2,11 +2,11 @@
 
 在 ANI-RSS 的「备用 RSS」表格里，把选中的来源转成「仅字幕」。主源提供视频，备用源提供外挂字幕。支持每条来源独立设置起始集数、集数偏移、简繁、后缀以及暂停和重试。
 
-## 在已经配置好的电脑上更新
+## 自动更新
 
-1. 双击 `update.cmd`。它会在当前目录执行 `git pull --ff-only`、检查 Python 文件并生成本机配对脚本。已运行的「ANI-RSS Subtitle Sidecar」计划任务会重启。正在提取时，等这次完成再运行更新。
-2. 第一次从旧版升级时，用本机生成的 `ani-rss-subtitles.user.js` 替换暴力猴里的同名脚本，保存并打开一次 ANI-RSS 订阅页，让暴力猴保存配对信息。使用脚本管理器里的名称和命名空间来保持同一份脚本。
-3. 此后，在暴力猴里点「检查更新」，再刷新订阅页。更新地址指向本机的 `http://127.0.0.1:17790/ani-rss-subtitles.user.js`，由后台提供不含配对令牌的脚本。更新界面前需递增脚本的 `@version`。
+暴力猴按自己的自动更新周期直接从 [GitHub Raw](https://raw.githubusercontent.com/paolino16/ani-rss-subtitle-sidecar/main/userscript/ani-rss-subtitles.user.js) 获取新版。已配对的 0.2.1 可以通过原来的本机更新地址过渡到新版。保留脚本名称、命名空间和暴力猴存储里的配对信息。发布界面改动时需递增 `@version`。
+
+Python 后台可在启动后和每小时自动检查本仓库的 `main`。启用方式为在本机创建空文件 `data/auto-update` 并启动服务。检查失败后 15 分钟再试。当前分支不是 main、存在本地代码改动或无法快进时跳过更新。后台代码有变化时先等待当前轮询和提取结束，再自动重启工作进程。只有脚本或说明文件变化时继续运行。更新结果记录在 `data/worker.log`。移除该空文件可以停止后续检查。
 
 ## 首次配置
 
@@ -15,12 +15,13 @@
 ```powershell
 python -m pip install -r requirements.txt
 python sidecar.py prepare
+New-Item -ItemType File -Path data/auto-update -Force
 python sidecar.py serve
 ```
 
 服务仅监听 127.0.0.1。可将 `pythonw.exe sidecar.py serve` 配置为登录时运行的 Windows 计划任务，任务名为 `ANI-RSS Subtitle Sidecar`，起始目录使用当前仓库。字体索引可通过 `SUBTITLE_FONT_HELPER_CONFIG` 环境变量或 `data/font-helper-path.txt` 指定 SubtitleFontHelper 的 TOML 完整路径。
 
-`data/` 包含本机令牌、任务、下载和日志。生成的配对脚本含本机令牌。这些内容由 Git 忽略，只在本机使用。
+首次配对请将本机生成的 `ani-rss-subtitles.user.js` 安装到暴力猴，然后打开一次 ANI-RSS 订阅页面。`data/` 包含本机令牌、任务、下载和日志。生成的配对脚本含本机令牌。这些内容由 Git 忽略，只在本机使用。
 
 ## 任务处理
 

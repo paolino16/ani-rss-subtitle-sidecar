@@ -12,7 +12,7 @@ if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Check local Git changes before upda
 git pull --ff-only
 if ($LASTEXITCODE -ne 0) { throw 'Git update failed.' }
 $python = if ($task) { Join-Path (Split-Path -Parent $task.Actions.Execute) 'python.exe' } else { 'python.exe' }
-& $python -m py_compile sidecar.py ass_fonts.py subtitle_language.py
+& $python -m py_compile sidecar.py ass_fonts.py subtitle_language.py auto_update.py
 if ($LASTEXITCODE -ne 0) { throw 'Python syntax check failed.' }
 & $python -B sidecar.py prepare
 if ($LASTEXITCODE -ne 0) { throw 'Could not generate the paired installer.' }
@@ -40,4 +40,4 @@ if ($running) {
     }
     if (!$ready) { throw 'Updated service did not start. Check the scheduled task.' }
 }
-Write-Output 'Local update complete. Use Check for updates in Violentmonkey.'
+Write-Output 'Local update complete. Violentmonkey checks GitHub independently.'
